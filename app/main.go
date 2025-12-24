@@ -38,7 +38,7 @@ func main() {
 				components := strings.Split(req, "\r\n")
 
 				request_line, request_headers, request_body := components[0], components[1:len(components)-1], components[len(components)-1]
-				_ = request_body
+				headers_map := build_headers_map(request_headers)
 				request_line_fields := strings.Split(request_line, " ")
 				path := request_line_fields[1]
 
@@ -47,13 +47,20 @@ func main() {
 				switch {
 				case path == "/":
 				case strings.HasPrefix(path, "/echo/"):
+					if val, ok := headers_map["accept-encoding"]; ok {
+						for _, encoding := range strings.Split(val, ", ") {
+							if encoding == "gzip" {
+								response_headers += "Content-Encoding: gzip\r\n"
+							}
+						}
+					}
 					response_headers += fmt.Sprintf(
 						"Content-Type: text/plain\r\nContent-Length: %v\r\n",
 						len(path)-len("/echo/"),
 					)
 					response_body += path[len("/echo/"):]
 				case path == "/user-agent":
-					if val, ok := get_header("user-agent", request_headers); ok {
+					if val, ok := headers_map["user-agent"]; ok {
 						response_headers += fmt.Sprintf(
 							"Content-Type: text/plain\r\nContent-Length: %v\r\n",
 							len(val),
@@ -76,7 +83,7 @@ func main() {
 							response_status_line = NOT_FOUND
 						}
 					case "POST":
-						if val, ok := get_header("content-length", request_headers); ok {
+						if val, ok := headers_map["content-length"]; ok {
 							if n, err := strconv.ParseUint(val, 10, 64); err == nil && os.WriteFile(full_path, []byte(request_body[:n]), 0o644) == nil {
 								response_status_line = CREATED
 							} else {
@@ -91,7 +98,7 @@ func main() {
 				default:
 					response_status_line = NOT_FOUND
 				}
-				if val, ok := get_header("connection", request_headers); ok && val == "close" {
+				if val := headers_map["connection"]; val == "close" {
 					conn.Write([]byte(response_status_line + response_headers + "Connection: close\r\n" + response_body))
 					conn.Close()
 					break
@@ -102,13 +109,13 @@ func main() {
 	}
 }
 
-func get_header(key string, headers []string) (val string, ok bool) {
+func build_headers_map(headers []string) map[string]string {
+	m := make(map[string]string, len(headers))
 	for _, h := range headers {
-		components := strings.Split(h, ": ")
-		if strings.ToLower(components[0]) == key {
-			val, ok = components[1], true
-			return
+		kv := strings.Split(h, ": ")
+		if len(kv) == 2 {
+			m[strings.ToLower(kv[0])] = kv[1]
 		}
 	}
-	return
+	return m
 }
