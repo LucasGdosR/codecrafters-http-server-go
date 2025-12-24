@@ -1,6 +1,7 @@
 package main
 
 import (
+	"flag"
 	"fmt"
 	"net"
 	"os"
@@ -12,6 +13,10 @@ const BAD_REQUEST = "HTTP/1.1 400 Bad Request"
 const NOT_FOUND = "HTTP/1.1 404 Not Found"
 
 func main() {
+	directory := flag.String("directory", "", "Directory where files are stored")
+	flag.Parse()
+	_ = *directory
+
 	l, err := net.Listen("tcp", "0.0.0.0:4221")
 	if err != nil {
 		fmt.Println("Failed to bind to port 4221")
@@ -39,7 +44,7 @@ func main() {
 
 			switch {
 			case path == "/":
-			case len(path) >= len("/echo/") && path[:len("/echo/")] == "/echo/":
+			case strings.HasPrefix(path, "/echo/"):
 				response_headers += fmt.Sprintf(
 					"Content-Type: text/plain\r\nContent-Length: %v\r\n",
 					len(path)-len("/echo/"),
@@ -58,6 +63,16 @@ func main() {
 						response_body += components[1][:len(components[1])]
 						break
 					}
+				}
+			case strings.HasPrefix(path, "/files/"):
+				if file, err := os.ReadFile(*directory + path[len("/files/"):]); err == nil {
+					response_headers += fmt.Sprintf(
+						"Content-Type: application/octet-stream\r\nContent-Length: %v\r\n",
+						len(file),
+					)
+					response_body += string(file)
+				} else {
+					response_status_line = NOT_FOUND
 				}
 			default:
 				response_status_line = NOT_FOUND
