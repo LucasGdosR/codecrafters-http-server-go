@@ -33,65 +33,66 @@ func main() {
 		}
 		go func() {
 			buffer := make([]byte, 4096)
-			conn.Read(buffer)
-			req := string(buffer)
-			components := strings.Split(req, "\r\n")
+			for n, err := conn.Read(buffer); n != 0 && err == nil; n, err = conn.Read(buffer) {
+				req := string(buffer)
+				components := strings.Split(req, "\r\n")
 
-			request_line, request_headers, request_body := components[0], components[1:len(components)-1], components[len(components)-1]
-			_ = request_body
-			request_line_fields := strings.Split(request_line, " ")
-			path := request_line_fields[1]
+				request_line, request_headers, request_body := components[0], components[1:len(components)-1], components[len(components)-1]
+				_ = request_body
+				request_line_fields := strings.Split(request_line, " ")
+				path := request_line_fields[1]
 
-			response_status_line, response_headers, response_body := OK, "\r\n", "\r\n"
+				response_status_line, response_headers, response_body := OK, "\r\n", "\r\n"
 
-			switch {
-			case path == "/":
-			case strings.HasPrefix(path, "/echo/"):
-				response_headers += fmt.Sprintf(
-					"Content-Type: text/plain\r\nContent-Length: %v\r\n",
-					len(path)-len("/echo/"),
-				)
-				response_body += path[len("/echo/"):]
-			case path == "/user-agent":
-				if val, ok := get_header("user-agent", request_headers); ok {
+				switch {
+				case path == "/":
+				case strings.HasPrefix(path, "/echo/"):
 					response_headers += fmt.Sprintf(
 						"Content-Type: text/plain\r\nContent-Length: %v\r\n",
-						len(val),
+						len(path)-len("/echo/"),
 					)
-					response_body += val
-				} else {
-					response_status_line = BAD_REQUEST
-				}
-			case strings.HasPrefix(path, "/files/"):
-				full_path := *directory + path[len("/files/"):]
-				switch request_line_fields[0] {
-				case "GET":
-					if file, err := os.ReadFile(full_path); err == nil {
+					response_body += path[len("/echo/"):]
+				case path == "/user-agent":
+					if val, ok := get_header("user-agent", request_headers); ok {
 						response_headers += fmt.Sprintf(
-							"Content-Type: application/octet-stream\r\nContent-Length: %v\r\n",
-							len(file),
+							"Content-Type: text/plain\r\nContent-Length: %v\r\n",
+							len(val),
 						)
-						response_body += string(file)
+						response_body += val
 					} else {
-						response_status_line = NOT_FOUND
+						response_status_line = BAD_REQUEST
 					}
-				case "POST":
-					if val, ok := get_header("content-length", request_headers); ok {
-						if n, err := strconv.ParseUint(val, 10, 64); err == nil && os.WriteFile(full_path, []byte(request_body[:n]), 0o644) == nil {
-							response_status_line = CREATED
+				case strings.HasPrefix(path, "/files/"):
+					full_path := *directory + path[len("/files/"):]
+					switch request_line_fields[0] {
+					case "GET":
+						if file, err := os.ReadFile(full_path); err == nil {
+							response_headers += fmt.Sprintf(
+								"Content-Type: application/octet-stream\r\nContent-Length: %v\r\n",
+								len(file),
+							)
+							response_body += string(file)
+						} else {
+							response_status_line = NOT_FOUND
+						}
+					case "POST":
+						if val, ok := get_header("content-length", request_headers); ok {
+							if n, err := strconv.ParseUint(val, 10, 64); err == nil && os.WriteFile(full_path, []byte(request_body[:n]), 0o644) == nil {
+								response_status_line = CREATED
+							} else {
+								response_status_line = BAD_REQUEST
+							}
 						} else {
 							response_status_line = BAD_REQUEST
 						}
-					} else {
-						response_status_line = BAD_REQUEST
+					default:
+						response_status_line = NOT_FOUND
 					}
 				default:
 					response_status_line = NOT_FOUND
 				}
-			default:
-				response_status_line = NOT_FOUND
+				conn.Write([]byte(response_status_line + response_headers + response_body))
 			}
-			conn.Write([]byte(response_status_line + response_headers + response_body))
 		}()
 	}
 }
