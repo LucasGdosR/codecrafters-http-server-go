@@ -91,6 +91,11 @@ func main() {
 				default:
 					response_status_line = NOT_FOUND
 				}
+				if val, ok := get_header("connection", request_headers); ok && val == "close" {
+					conn.Write([]byte(response_status_line + response_headers + "Connection: close\r\n" + response_body))
+					conn.Close()
+					break
+				}
 				conn.Write([]byte(response_status_line + response_headers + response_body))
 			}
 		}()
