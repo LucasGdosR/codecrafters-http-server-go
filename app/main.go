@@ -7,6 +7,10 @@ import (
 	"strings"
 )
 
+const OK = "HTTP/1.1 200 OK"
+const BAD_REQUEST = "HTTP/1.1 400 Bad Request"
+const NOT_FOUND = "HTTP/1.1 404 Not Found"
+
 func main() {
 	l, err := net.Listen("tcp", "0.0.0.0:4221")
 	if err != nil {
@@ -23,13 +27,39 @@ func main() {
 	buffer := make([]byte, 4096)
 	conn.Read(buffer)
 	req := string(buffer)
-	fields := strings.Split(req, " ")
-	path := fields[1]
-	if path == "/" {
-		conn.Write([]byte("HTTP/1.1 200 OK\r\n\r\n"))
-	} else if path[:6] == "/echo/" {
-		conn.Write([]byte(fmt.Sprintf("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: %v\r\n\r\n%v", len(path[6:]), path[6:])))
-	} else {
-		conn.Write([]byte("HTTP/1.1 404 Not Found\r\n\r\n"))
+	components := strings.Split(req, "\r\n")
+
+	request_line, request_headers, request_body := components[0], components[1:len(components)-1], components[len(components)-1]
+	_, _ = request_headers, request_body
+	request_line_fields := strings.Split(request_line, " ")
+	path := request_line_fields[1]
+
+	response_status_line, response_headers, response_body := OK, "\r\n", "\r\n"
+
+	switch {
+	case path == "/":
+	case len(path) >= len("/echo/") && path[:len("/echo/")] == "/echo/":
+		response_headers += fmt.Sprintf(
+			"Content-Type: text/plain\r\nContent-Length: %v\r\n",
+			len(path)-len("/echo/"),
+		)
+		response_body += path[len("/echo/"):]
+	case path == "/user-agent":
+		response_status_line = BAD_REQUEST
+		for _, h := range request_headers {
+			components := strings.Split(h, ": ")
+			if strings.ToLower(components[0]) == "user-agent" {
+				response_status_line = OK
+				response_headers += fmt.Sprintf(
+					"Content-Type: text/plain\r\nContent-Length: %v\r\n",
+					len(components[1]),
+				)
+				response_body += components[1][:len(components[1])]
+				break
+			}
+		}
+	default:
+		response_status_line = NOT_FOUND
 	}
+	conn.Write([]byte(response_status_line + response_headers + response_body))
 }
