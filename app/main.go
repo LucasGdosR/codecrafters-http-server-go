@@ -19,5 +19,11 @@ func main() {
 		os.Exit(1)
 	}
 
-	conn.Write(([]byte)("HTTP/1.1 200 OK\r\n\r\n"))
+	buffer := make([]byte, 4096)
+	conn.Read(buffer)
+	if string(buffer[4:6]) == "/ " {
+		conn.Write([]byte("HTTP/1.1 200 OK\r\n\r\n"))
+	} else {
+		conn.Write([]byte("HTTP/1.1 404 Not Found\r\n\r\n"))
+	}
 }
