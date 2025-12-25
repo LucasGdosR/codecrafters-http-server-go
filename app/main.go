@@ -137,3 +137,96 @@ func build_headers_map(headers []string) map[string]string {
 	}
 	return m
 }
+
+/*
+package main
+
+import (
+	"compress/gzip"
+	"flag"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+func main() {
+	directory := flag.String("directory", "", "Directory where files are stored")
+	flag.Parse()
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/" {
+			http.NotFound(w, r)
+		} else {
+			w.WriteHeader(http.StatusOK)
+		}
+	})
+	mux.HandleFunc("/echo/", func(w http.ResponseWriter, r *http.Request) {
+		text := strings.TrimPrefix(r.URL.Path, "/echo/")
+		w.Header().Set("Content-Type", "text/plain")
+
+		if strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
+			w.Header().Set("Content-Encoding", "gzip")
+			gz := gzip.NewWriter(w)
+			defer gz.Close()
+			_, _ = gz.Write([]byte(text))
+		} else {
+			_, _ = w.Write([]byte(text))
+		}
+	})
+	mux.HandleFunc("/user-agent", func(w http.ResponseWriter, r *http.Request) {
+		ua := r.Header.Get("User-Agent")
+		if ua == "" {
+			http.Error(w, "User-Agent not found", http.StatusBadRequest)
+		} else {
+			w.Header().Set("Content-Type", "text/plain")
+			_, _ = w.Write([]byte(ua))
+		}
+	})
+	mux.HandleFunc("/files/", func(w http.ResponseWriter, r *http.Request) {
+		if *directory == "" {
+			http.Error(w, "No directory configured", http.StatusBadRequest)
+			return
+		}
+
+		filename := strings.TrimPrefix(r.URL.Path, "/files/")
+		fullPath := filepath.Join(*directory, filename)
+
+		switch r.Method {
+		case http.MethodGet:
+			if file, err := os.Open(fullPath); err == nil {
+				defer file.Close()
+				w.Header().Set("Content-Type", "application/octet-stream")
+				_, _ = io.Copy(w, file)
+			} else {
+				http.NotFound(w, r)
+			}
+		case http.MethodPost:
+			if data, err := io.ReadAll(r.Body); err == nil {
+				if err := os.WriteFile(fullPath, data, 0o644); err == nil {
+					w.WriteHeader(http.StatusCreated)
+				} else {
+					http.Error(w, "Failed to write file", http.StatusBadRequest)
+				}
+			} else {
+				http.Error(w, "Invalid body", http.StatusBadRequest)
+			}
+		default:
+			http.NotFound(w, r)
+		}
+	})
+
+	server := &http.Server{
+		Addr:    "0.0.0.0:4221",
+		Handler: mux,
+	}
+
+	fmt.Println("Listening on port 4221")
+	if err := server.ListenAndServe(); err != nil {
+		fmt.Println("Server error:", err)
+	}
+}
+*/
