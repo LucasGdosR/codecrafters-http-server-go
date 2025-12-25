@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bytes"
+	"compress/gzip"
 	"flag"
 	"fmt"
 	"net"
@@ -47,18 +49,34 @@ func main() {
 				switch {
 				case path == "/":
 				case strings.HasPrefix(path, "/echo/"):
+					compressed := false
 					if val, ok := headers_map["accept-encoding"]; ok {
 						for _, encoding := range strings.Split(val, ", ") {
 							if encoding == "gzip" {
-								response_headers += "Content-Encoding: gzip\r\n"
+								var buf bytes.Buffer
+								zw := gzip.NewWriter(&buf)
+								// TODO: error handling
+								_, _ = zw.Write([]byte(path[len("/echo/"):]))
+								// TODO: error handling
+								_ = zw.Close()
+								compressed_string := buf.String()
+								response_headers += fmt.Sprintf(
+									"Content-Encoding: gzip\r\nContent-Type: text/plain\r\nContent-Length: %v\r\n",
+									len(compressed_string),
+								)
+								response_body += compressed_string
+								compressed = true
+								break
 							}
 						}
 					}
-					response_headers += fmt.Sprintf(
-						"Content-Type: text/plain\r\nContent-Length: %v\r\n",
-						len(path)-len("/echo/"),
-					)
-					response_body += path[len("/echo/"):]
+					if !compressed {
+						response_headers += fmt.Sprintf(
+							"Content-Type: text/plain\r\nContent-Length: %v\r\n",
+							len(path)-len("/echo/"),
+						)
+						response_body += path[len("/echo/"):]
+					}
 				case path == "/user-agent":
 					if val, ok := headers_map["user-agent"]; ok {
 						response_headers += fmt.Sprintf(
